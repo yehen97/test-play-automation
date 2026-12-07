@@ -31,7 +31,6 @@ jobs:
     env:
       BROWSER: ${{ inputs.browser || 'chromium' }}
       TAGS: ${{ inputs.tags }}
-      MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
 
     steps:
       - uses: actions/checkout@v7
@@ -95,9 +94,29 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "### UI tests $STATUS: $PASSED/$TOTAL passed, $((FAILED + ERRORS)) failed, $SKIPPED skipped (${BROWSER})" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Check email settings
+        id: mailcheck
+        if: always() && github.event_name != 'pull_request'
+        env:
+          HAS_USER: ${{ secrets.MAIL_USERNAME != '' }}
+          HAS_PASS: ${{ secrets.MAIL_PASSWORD != '' }}
+          HAS_TO: ${{ secrets.MAIL_TO != '' }}
+        run: |
+          MISSING=""
+          [ "$HAS_USER" = "true" ] || MISSING="$MISSING MAIL_USERNAME"
+          [ "$HAS_PASS" = "true" ] || MISSING="$MISSING MAIL_PASSWORD"
+          [ "$HAS_TO"   = "true" ] || MISSING="$MISSING MAIL_TO"
+          if [ -n "$MISSING" ]; then
+            echo "::warning title=Email report not sent::Repository secret(s) not found:${MISSING}. Add them under Settings > Secrets and variables > Actions > Secrets > Repository secrets."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "All email secrets found."
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Email test report
-        # Needs repo secrets MAIL_USERNAME, MAIL_PASSWORD, MAIL_TO (skipped if not set, and on pull requests)
-        if: always() && github.event_name != 'pull_request' && env.MAIL_USERNAME != ''
+        # Needs repo secrets MAIL_USERNAME, MAIL_PASSWORD, MAIL_TO (skipped if missing, and on pull requests)
+        if: always() && steps.mailcheck.outputs.ok == 'true'
         uses: dawidd6/action-send-mail@v24
         with:
           server_address: smtp.gmail.com
