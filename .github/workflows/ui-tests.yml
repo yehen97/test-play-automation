@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    - cron: "0 1 * * *"          # nightly run, 01:00 UTC
+    - cron: "30 4 * * *"          # daily at 10:00 AM Sri Lanka time (04:30 UTC)
   workflow_dispatch:              # manual run from the Actions tab
     inputs:
       tags:
