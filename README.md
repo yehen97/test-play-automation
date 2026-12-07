@@ -34,3 +34,10 @@ View a trace: `mvn exec:java -e -D exec.mainClass=com.microsoft.playwright.CLI -
 1. Write a scenario in `src/test/resources/features/`.
 2. Add a Page Object in `pages/` (locators + actions).
 3. Add step definitions in `steps/`; take `TestContext` in the constructor to get the `Page`.
+
+## CI/CD (GitHub Actions)
+Workflow: `.github/workflows/ui-tests.yml`. It runs on every push and pull request to `main`, nightly at 01:00 UTC, and on demand.
+
+- **Manual run**: Actions tab → *UI Tests* → *Run workflow*. You can pick a browser and a tag expression such as `@smoke`.
+- **Reports**: every run uploads a `test-reports-<browser>` artifact with the Allure report, Cucumber HTML, JUnit XML and traces. Download it from the run's summary page.
+- **Allure on GitHub Pages**: runs on `main` publish the Allure report to `https://<user>.github.io/<repo>/`. One-time setup: repo **Settings → Pages → Source: GitHub Actions**.
