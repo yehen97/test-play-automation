@@ -31,6 +31,7 @@ jobs:
     env:
       BROWSER: ${{ inputs.browser || 'chromium' }}
       TAGS: ${{ inputs.tags }}
+      MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
 
     steps:
       - uses: actions/checkout@v7
@@ -77,23 +78,48 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Upload Allure report for GitHub Pages
-        if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: target/site/allure-maven-plugin
+      - name: Summarise results
+        id: summary
+        if: always()
+        run: |
+          LINE=$(grep -h "Tests run:" target/surefire-reports/*.txt 2>/dev/null | tail -1)
+          TOTAL=$(echo "$LINE"   | sed -nE 's/.*Tests run: ([0-9]+).*/\1/p');   TOTAL=${TOTAL:-0}
+          FAILED=$(echo "$LINE"  | sed -nE 's/.*Failures: ([0-9]+).*/\1/p');  FAILED=${FAILED:-0}
+          ERRORS=$(echo "$LINE"  | sed -nE 's/.*Errors: ([0-9]+).*/\1/p');   ERRORS=${ERRORS:-0}
+          SKIPPED=$(echo "$LINE" | sed -nE 's/.*Skipped: ([0-9]+).*/\1/p');  SKIPPED=${SKIPPED:-0}
+          PASSED=$((TOTAL - FAILED - ERRORS - SKIPPED))
+          if [ "$TOTAL" -gt 0 ] && [ $((FAILED + ERRORS)) -eq 0 ]; then STATUS="PASSED"; else STATUS="FAILED"; fi
+          {
+            echo "status=$STATUS"; echo "total=$TOTAL"; echo "passed=$PASSED"
+            echo "failed=$((FAILED + ERRORS))"; echo "skipped=$SKIPPED"
+          } >> "$GITHUB_OUTPUT"
+          echo "### UI tests $STATUS: $PASSED/$TOTAL passed, $((FAILED + ERRORS)) failed, $SKIPPED skipped (${BROWSER})" >> "$GITHUB_STEP_SUMMARY"
 
-  publish-report:
-    needs: test
-    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - name: Deploy Allure report to GitHub Pages
-        id: deploy
-        uses: actions/deploy-pages@v5
+      - name: Email test report
+        # Needs repo secrets MAIL_USERNAME, MAIL_PASSWORD, MAIL_TO (skipped if not set, and on pull requests)
+        if: always() && github.event_name != 'pull_request' && env.MAIL_USERNAME != ''
+        uses: dawidd6/action-send-mail@v24
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          from: UI Test Automation <${{ secrets.MAIL_USERNAME }}>
+          to: ${{ secrets.MAIL_TO }}
+          subject: "[${{ steps.summary.outputs.status }}] UI tests on ${{ github.ref_name }} - ${{ steps.summary.outputs.passed }}/${{ steps.summary.outputs.total }} passed (${{ env.BROWSER }})"
+          html_body: |
+            <h2>UI Test Run: ${{ steps.summary.outputs.status }}</h2>
+            <table cellpadding="6" style="border-collapse:collapse">
+              <tr><td><b>Total</b></td><td>${{ steps.summary.outputs.total }}</td></tr>
+              <tr><td><b>Passed</b></td><td style="color:#1a7f37">${{ steps.summary.outputs.passed }}</td></tr>
+              <tr><td><b>Failed</b></td><td style="color:#cf222e">${{ steps.summary.outputs.failed }}</td></tr>
+              <tr><td><b>Skipped</b></td><td>${{ steps.summary.outputs.skipped }}</td></tr>
+              <tr><td><b>Browser</b></td><td>${{ env.BROWSER }}</td></tr>
+              <tr><td><b>Branch / commit</b></td><td>${{ github.ref_name }} / ${{ github.sha }}</td></tr>
+              <tr><td><b>Trigger</b></td><td>${{ github.event_name }}</td></tr>
+            </table>
+            <p>The Cucumber HTML report is attached (open it in a browser; failure screenshots are embedded).</p>
+            <p>Full Allure report, traces and JUnit results: download <b>test-reports-${{ env.BROWSER }}</b> from the
+              <a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">workflow run</a>.</p>
+          attachments: target/cucumber-reports/cucumber.html

@@ -40,4 +40,4 @@ Workflow: `.github/workflows/ui-tests.yml`. It runs on every push and pull reque
 
 - **Manual run**: Actions tab → *UI Tests* → *Run workflow*. You can pick a browser and a tag expression such as `@smoke`.
 - **Reports**: every run uploads a `test-reports-<browser>` artifact with the Allure report, Cucumber HTML, JUnit XML and traces. Download it from the run's summary page.
-- **Allure on GitHub Pages**: runs on `main` publish the Allure report to `https://<user>.github.io/<repo>/`. One-time setup: repo **Settings → Pages → Source: GitHub Actions**.
+- **Email report**: after each run (not pull requests) a summary email with the Cucumber HTML report attached is sent to the address in the `MAIL_TO` secret. Set these repo secrets under **Settings → Secrets and variables → Actions**: `MAIL_USERNAME` (Gmail address used to send), `MAIL_PASSWORD` (a Gmail App Password), `MAIL_TO` (recipient). The step is skipped if they are not set.
